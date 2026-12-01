@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { estimateFood } from "@/lib/api";
 import { logEntries } from "@/lib/db";
 import { scale, sum } from "@/lib/nutrition";
@@ -10,7 +10,7 @@ import { useFoodIndex } from "@/lib/useFoods";
 import { TriggerWarning } from "./Reflux";
 import { Button, Icon, Spinner, StickyActions, cx } from "./ui";
 import { NutrientPreview } from "./NutrientPreview";
-import { resizeImage } from "@/lib/image";
+import { CameraCapture } from "./CameraCapture";
 
 const MULTIPLIERS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -30,7 +30,7 @@ export function AiTab({ date, meal, onAdded }: { date: string; meal: Meal; onAdd
   const [picked, setPicked] = useState<{ on: boolean; mult: number }[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const { triggers } = useFoodIndex();
 
   /** A flagged food with the same name (matched in the app, no AI involved). */
@@ -160,6 +160,25 @@ export function AiTab({ date, meal, onAdded }: { date: string; meal: Meal; onAdd
     );
   }
 
+  if (cameraOpen) {
+    return (
+      <div className="space-y-3">
+        <CameraCapture
+          max={1024}
+          hint="Get the whole meal in view"
+          onCapture={(shot) => {
+            setImage(shot);
+            setError("");
+            setCameraOpen(false);
+          }}
+        />
+        <Button variant="ghost" className="w-full" onClick={() => setCameraOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <textarea
@@ -180,23 +199,6 @@ export function AiTab({ date, meal, onAdded }: { date: string; meal: Meal; onAdd
         </div>
       )}
 
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={async (e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (!f) return;
-          try {
-            setImage(await resizeImage(f));
-          } catch (err) {
-            setError((err as Error).message);
-          }
-        }}
-      />
-
       {image ? (
         <div className="relative">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -210,7 +212,7 @@ export function AiTab({ date, meal, onAdded }: { date: string; meal: Meal; onAdd
           </button>
         </div>
       ) : (
-        <Button variant="secondary" className="w-full" onClick={() => fileRef.current?.click()}>
+        <Button variant="secondary" className="w-full" onClick={() => setCameraOpen(true)}>
           <Icon name="camera" /> Add a photo (optional)
         </Button>
       )}

@@ -6,7 +6,7 @@ import { logEntry, saveRecipe } from "@/lib/db";
 import { tickKit } from "@/lib/planner";
 import { MEALS, type LabelRead, type Meal, type Product } from "@/lib/types";
 import { Button, Icon, Spinner } from "./ui";
-import { LabelCamera } from "./LabelCamera";
+import { CameraCapture } from "./CameraCapture";
 import { ProductPortion, type PickedFood } from "./ScanTab";
 import { EntryForm } from "./EntryForm";
 
@@ -50,7 +50,7 @@ export function LabelFlow(props: Props) {
     }
   };
 
-  if (!shot) return <LabelCamera onCapture={capture} />;
+  if (!shot) return <CameraCapture onCapture={capture} frame hint="Fill the frame with the nutrition table" />;
 
   if (!read) {
     return (

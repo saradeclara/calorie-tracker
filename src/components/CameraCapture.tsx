@@ -1,13 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Spinner } from "./ui";
+import { Spinner, cx } from "./ui";
+
+type Props = {
+  onCapture: (dataUrl: string) => void;
+  /** Text shown over the live view. */
+  hint: string;
+  /** Show a framing box (for documents like nutrition tables). */
+  frame?: boolean;
+  /** Longest side of the captured JPEG, in pixels. */
+  max?: number;
+};
 
 /**
- * Live camera for nutrition tables. Grabs a single frame from the video (no photo picker,
- * no full-resolution photo in memory) and stops the camera before handing it over.
+ * In-app live camera. Grabs a single frame from the video (no photo picker, no
+ * full-resolution photo in memory) and stops the camera before handing it over.
  */
-export function LabelCamera({ onCapture }: { onCapture: (dataUrl: string) => void }) {
+export function CameraCapture({ onCapture, hint, frame = false, max = 1600 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [status, setStatus] = useState<"starting" | "ready" | "error">("starting");
@@ -18,7 +28,7 @@ export function LabelCamera({ onCapture }: { onCapture: (dataUrl: string) => voi
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera isn't available here (the app needs HTTPS).");
-        // Ask for as much resolution as the camera offers: small print needs it.
+        // Ask for plenty of resolution: small print on labels needs it.
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false,
@@ -49,7 +59,6 @@ export function LabelCamera({ onCapture }: { onCapture: (dataUrl: string) => voi
   const capture = () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth) return;
-    const max = 1600;
     const ratio = Math.min(1, max / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(video.videoWidth * ratio);
@@ -65,14 +74,20 @@ export function LabelCamera({ onCapture }: { onCapture: (dataUrl: string) => voi
 
   return (
     <div className="space-y-3">
-      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-black">
+      <div
+        className={cx(
+          "relative w-full overflow-hidden rounded-2xl bg-black",
+          // Food photos get a shorter view so the shutter stays on screen under the AI tab's toggles.
+          frame ? "aspect-[3/4]" : "h-[42dvh]",
+        )}
+      >
         <video ref={videoRef} className="h-full w-full object-cover" playsInline muted autoPlay />
         {status === "ready" && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
-            <div className="h-[72%] w-[86%] rounded-xl border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.3)]" />
-            <p className="absolute bottom-3 px-4 text-center text-sm font-medium text-white/90">
-              Fill the frame with the nutrition table
-            </p>
+            {frame && (
+              <div className="h-[72%] w-[86%] rounded-xl border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.3)]" />
+            )}
+            <p className="absolute bottom-3 px-4 text-center text-sm font-medium text-white/90 drop-shadow">{hint}</p>
           </div>
         )}
         {status === "starting" && (
