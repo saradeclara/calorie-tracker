@@ -82,11 +82,14 @@ export function BarcodeFlow({
   onPicked,
   actionLabel,
   onMissing,
+  renderFound,
 }: {
   onPicked: (f: PickedFood) => Promise<void>;
   actionLabel: (kcal: number) => string;
   /** Extra options when a barcode isn't in the database */
   onMissing?: (code: string) => React.ReactNode;
+  /** Replace the portion picker once a product is found (the pantry wants a pack size, not a portion) */
+  renderFound?: (product: Product, rescan: () => void) => React.ReactNode;
 }) {
   const [state, setState] = useState<State>({ kind: "scanning" });
   const [typed, setTyped] = useState("");
@@ -102,6 +105,7 @@ export function BarcodeFlow({
   };
 
   if (state.kind === "found") {
+    if (renderFound) return <>{renderFound(state.product, () => setState({ kind: "scanning" }))}</>;
     return (
       <ProductPortion
         product={state.product}

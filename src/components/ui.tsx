@@ -4,6 +4,7 @@ import { ReactNode, useEffect } from "react";
 import {
   ArrowClockwise,
   Barcode,
+  Basket,
   BookOpenText,
   BowlFood,
   Camera,
@@ -23,14 +24,17 @@ import {
   Minus,
   Notepad,
   OrangeSlice,
+  Package,
   PaperPlaneTilt,
   PencilSimple,
   Plus,
   Scales,
   Scan,
   Sneaker,
+  Snowflake,
   Sparkle,
   SunHorizon,
+  Thermometer,
   Trash,
   UploadSimple,
   X,
@@ -120,11 +124,13 @@ export function ScreenHeader({
   subtitle,
   action,
   onBack,
+  backLabel = "Today",
 }: {
   title: string;
   subtitle?: ReactNode;
   action?: ReactNode;
   onBack?: () => void;
+  backLabel?: string;
 }) {
   return (
     <header className="pt-safe sticky top-0 z-20 bg-bg/90 px-5 pb-3 backdrop-blur-xl">
@@ -134,7 +140,7 @@ export function ScreenHeader({
           className="-ml-2 mb-1 flex h-9 items-center gap-1 rounded-full pr-3 pl-1 text-sm font-medium text-brand active:bg-soft"
           aria-label="Back"
         >
-          <Icon name="left" weight="bold" className="h-4 w-4" /> Today
+          <Icon name="left" weight="bold" className="h-4 w-4" /> {backLabel}
         </button>
       )}
       <div className="flex items-end justify-between gap-3">
@@ -360,6 +366,11 @@ const ICONS = {
   today: SunHorizon,
   search: MagnifyingGlass,
   steps: Footprints,
+  // pantry
+  pantry: Basket,
+  fridge: Thermometer,
+  freezer: Snowflake,
+  cupboard: Package,
   // meals
   breakfast: Coffee,
   lunch: BowlFood,

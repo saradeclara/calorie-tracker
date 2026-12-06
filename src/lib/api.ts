@@ -97,10 +97,29 @@ export function requestPlan(body: {
   plan?: import("./plan").MealPlan | null;
   triggers?: string[];
   kits?: import("./plan").PlanKit[];
+  pantry?: import("./plan").PlanPantryItem[];
 }) {
   return postAi<PlanResponse>("/api/plan", body);
 }
 
 export function readLabel(image: string) {
   return postAi<import("./types").LabelRead>("/api/label", { image });
+}
+
+export interface PantryGuessResult {
+  items: {
+    name: string;
+    brand: string;
+    unit: import("./types").PantryUnit;
+    quantity: number;
+    per: import("./types").Nutrients | null;
+    location: import("./types").PantryLocation | null;
+    confidence: "low" | "medium" | "high";
+  }[];
+  notes: string;
+}
+
+/** Identify food from a description and/or a photo of a shelf. */
+export function identifyPantry(input: { description?: string; image?: string }) {
+  return postAi<PantryGuessResult>("/api/pantry", input);
 }

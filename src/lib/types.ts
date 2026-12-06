@@ -78,6 +78,8 @@ export interface Product {
   unit: "g" | "ml";
   servingSize?: string;
   servingQuantity?: number;
+  /** Pack size in `unit` when the database lists one (e.g. 400 for "400 g") */
+  packSize?: number;
 }
 
 export interface AiItem extends Nutrients {
@@ -207,4 +209,42 @@ export interface LabelRead {
   servingSize: string;
   servingGrams: number | null;
   notes: string;
+}
+
+/* ---------- Pantry ---------- */
+
+export type PantryLocation = "fridge" | "freezer" | "pantry";
+
+export const PANTRY_LOCATIONS: { id: PantryLocation; label: string }[] = [
+  { id: "fridge", label: "Fridge" },
+  { id: "freezer", label: "Freezer" },
+  { id: "pantry", label: "Pantry" },
+];
+
+/** g/ml = measured by weight/volume; "each" = counted (eggs, a ready meal, a whole pack). */
+export type PantryUnit = "g" | "ml" | "each";
+
+export type PantrySource = "barcode" | "label" | "photo" | "text" | "manual";
+
+/** One thing you have in stock. */
+export interface PantryItem {
+  id?: number;
+  name: string;
+  brand?: string;
+  /** Normalised name + brand, used to merge the same product */
+  nameKey: string;
+  barcode?: string;
+  location: PantryLocation;
+  unit: PantryUnit;
+  /** How much is left, in `unit` */
+  quantity: number;
+  /**
+   * Nutrition per 100 g/ml (unit g/ml) or per single item (unit "each"). Missing when unknown.
+   * `estimated` = guessed by the AI rather than read from a pack or label.
+   */
+  per?: Nutrients;
+  estimated?: boolean;
+  source: PantrySource;
+  addedAt: number;
+  updatedAt: number;
 }

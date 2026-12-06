@@ -1,4 +1,5 @@
-import type { Meal, Nutrients, Recipe } from "./types";
+import type { Meal, Nutrients, PantryLocation, PantryUnit, Recipe } from "./types";
+import { formatQty, nutrientsFor, roundQty } from "./pantry";
 
 export interface PlanItem extends Nutrients {
   name: string;
@@ -6,6 +7,22 @@ export interface PlanItem extends Nutrients {
   /** Set when this item is one of the user's saved meal-kit recipes */
   kitId?: number;
   brand?: string;
+  /** Set when this item uses something from the pantry; `pantryQty` is the amount used, in that item's unit */
+  pantryId?: number;
+  pantryQty?: number;
+}
+
+/** A pantry item the user ticked for this plan (what the planner is given). */
+export interface PlanPantryItem {
+  id: number;
+  name: string;
+  brand?: string;
+  location: PantryLocation;
+  unit: PantryUnit;
+  /** How much is in stock */
+  available: number;
+  /** Per 100 g/ml (or per item for "each"); null = unknown, the AI estimates */
+  per: Nutrients | null;
 }
 
 /** A saved meal-kit recipe offered to the planner (per serving, from the card). */
@@ -105,6 +122,8 @@ export function normalisePlan(raw: any): MealPlan {
           name: str(i.name, 100),
           portion: str(i.portion, 100) || undefined,
           kitId: Number.isInteger(i.kitId) ? i.kitId : undefined,
+          pantryId: Number.isInteger(i.pantryId) ? i.pantryId : undefined,
+          pantryQty: Number.isFinite(Number(i.qty ?? i.pantryQty)) && Number(i.qty ?? i.pantryQty) > 0 ? Number(i.qty ?? i.pantryQty) : undefined,
           kcal: num(i.kcal, 0),
           protein: num(i.protein),
           carbs: num(i.carbs),
@@ -137,4 +156,55 @@ export function applyKits(plan: MealPlan, kits: PlanKit[]): { plan: MealPlan; mi
     }),
   }));
   return { plan: { ...plan, meals }, missing: kits.filter((k) => !used.has(k.id)).map((k) => k.name) };
+}
+
+/**
+ * Pantry items get their numbers from what's on the shelf, not from the model: quantity is
+ * clamped to what's in stock (across the whole plan), and nutrition is the stored per-unit
+ * value × quantity. Items with no stored nutrition keep the model's estimate. Unknown ids are
+ * treated as normal food. Returns the names of ticked items that are missing from the plan.
+ */
+export function applyPantry(plan: MealPlan, pantry: PlanPantryItem[]): { plan: MealPlan; missing: string[]; trimmed: string[] } {
+  const byId = new Map(pantry.map((p) => [p.id, p]));
+  const left = new Map(pantry.map((p) => [p.id, p.available]));
+  const used = new Set<number>();
+  const trimmed: string[] = [];
+  const meals = plan.meals
+    .map((m) => ({
+      ...m,
+      items: m.items.flatMap((i): PlanItem[] => {
+        const p = i.pantryId !== undefined ? byId.get(i.pantryId) : undefined;
+        if (!p) return [{ ...i, pantryId: undefined, pantryQty: undefined }];
+        const asked = roundQty(i.pantryQty ?? 0, p.unit) || roundQty(p.available, p.unit);
+        const qty = Math.min(asked, left.get(p.id) ?? 0);
+        if (qty <= 0) {
+          trimmed.push(p.name);
+          return [];
+        }
+        if (qty < asked) trimmed.push(p.name);
+        left.set(p.id, (left.get(p.id) ?? 0) - qty);
+        used.add(p.id);
+        const n = nutrientsFor(p, qty);
+        return [
+          {
+            ...i,
+            name: p.name,
+            brand: p.brand,
+            pantryId: p.id,
+            pantryQty: qty,
+            portion: formatQty(qty, p.unit),
+            ...(n ?? {}),
+          },
+        ];
+      }),
+    }))
+    .filter((m) => m.items.length > 0);
+  return { plan: { ...plan, meals }, missing: pantry.filter((p) => !used.has(p.id)).map((p) => p.name), trimmed };
+}
+
+/** What a plan takes out of the pantry, per item. */
+export function pantryUses(plan: MealPlan): { id: number; qty: number }[] {
+  const total = new Map<number, number>();
+  for (const m of plan.meals) for (const i of m.items) if (i.pantryId !== undefined && i.pantryQty) total.set(i.pantryId, (total.get(i.pantryId) ?? 0) + i.pantryQty);
+  return [...total].map(([id, qty]) => ({ id, qty }));
 }

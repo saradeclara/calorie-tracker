@@ -68,5 +68,17 @@ export function parseOffProduct(barcode: string, p: any): Product | null {
     },
     servingSize: p.serving_size || undefined,
     servingQuantity: num(p.serving_quantity),
+    packSize: parsePackSize(p.quantity, unit),
   };
+}
+
+/** "400 g", "1.5 kg", "75cl", "1 L" → amount in g or ml (undefined if it isn't a single amount). */
+function parsePackSize(raw: unknown, unit: "g" | "ml"): number | undefined {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(kg|g|l|cl|ml)\s*$/i.exec(String(raw ?? ""));
+  if (!m) return undefined;
+  const n = parseFloat(m[1].replace(",", "."));
+  const u = m[2].toLowerCase();
+  const inBase = u === "kg" || u === "l" ? n * 1000 : u === "cl" ? n * 10 : n;
+  const isMl = u === "l" || u === "cl" || u === "ml";
+  return isMl === (unit === "ml") && inBase > 0 ? Math.round(inBase) : undefined;
 }

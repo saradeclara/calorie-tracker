@@ -2,14 +2,14 @@
 
 import { Icon, cx } from "./ui";
 
-type Tab = "today" | "weight" | "plan" | "coach" | "reflux";
+type Tab = "today" | "weight" | "plan" | "coach" | "pantry";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "today", label: "Today", icon: "today" },
   { id: "weight", label: "Weight", icon: "scale" },
   { id: "plan", label: "Plan", icon: "plan" },
   { id: "coach", label: "Coach", icon: "chat" },
-  { id: "reflux", label: "Reflux", icon: "flame" },
+  { id: "pantry", label: "Pantry", icon: "pantry" },
 ];
 
 export function TabBar({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {

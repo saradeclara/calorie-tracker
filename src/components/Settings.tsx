@@ -19,7 +19,7 @@ const GOAL_FIELDS: { key: keyof Goals; label: string; suffix: string }[] = [
   { key: "waterMl", label: "Water", suffix: "ml" },
 ];
 
-export function Settings({ onBack, notify }: { onBack: () => void; notify: (m: string) => void }) {
+export function Settings({ onBack, onReflux, notify }: { onBack: () => void; onReflux: () => void; notify: (m: string) => void }) {
   const [goals, setGoals] = useState<GoalDraft | null>(null);
   const [passcode, setPasscode] = useState("");
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -105,6 +105,16 @@ export function Settings({ onBack, notify }: { onBack: () => void; notify: (m: s
             notify(`Goals set: ${kcal} kcal`);
           }}
         />
+
+        <section className="rounded-[1.375rem] bg-card p-5">
+          <button type="button" onClick={onReflux} className="flex w-full items-center justify-between gap-3 text-left">
+            <span>
+              <span className="font-display block text-lg font-semibold">Reflux triggers</span>
+              <span className="block text-xs text-muted">The foods you&apos;ve flagged. Change or remove one from any day you logged it.</span>
+            </span>
+            <Icon name="right" weight="bold" className="h-4 w-4 text-muted" />
+          </button>
+        </section>
 
         <section className="space-y-2 rounded-[1.375rem] bg-card p-5">
           <div className="flex items-center justify-between gap-3">

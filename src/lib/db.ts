@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { DEFAULT_GOALS, Food, FoodEntry, Goals, Reaction, Severity, WaterLog, WeightEntry } from "./types";
+import { DEFAULT_GOALS, Food, FoodEntry, Goals, PantryItem, Reaction, Severity, WaterLog, WeightEntry } from "./types";
 import { nameKeyOf } from "./foods";
 
 interface Setting {
@@ -14,6 +14,7 @@ export const db = new Dexie("calorie-tracker") as Dexie & {
   foods: EntityTable<Food, "id">;
   reactions: EntityTable<Reaction, "id">;
   weights: EntityTable<WeightEntry, "date">;
+  pantry: EntityTable<PantryItem, "id">;
 };
 
 db.version(1).stores({
@@ -44,6 +45,17 @@ db.version(3).stores({
   foods: "++id, barcode, nameKey, lastUsed",
   reactions: "++id, foodId, entryId, date, at",
   weights: "date",
+});
+
+// v4: pantry / inventory
+db.version(4).stores({
+  entries: "++id, date, createdAt, name, foodId",
+  water: "++id, date",
+  settings: "key",
+  foods: "++id, barcode, nameKey, lastUsed",
+  reactions: "++id, foodId, entryId, date, at",
+  weights: "date",
+  pantry: "++id, location, nameKey, barcode",
 });
 
 /* ---------- Food database ---------- */
@@ -266,6 +278,92 @@ export function deleteWeight(date: string) {
   return db.weights.delete(date);
 }
 
+/* ---------- Pantry ---------- */
+
+export type NewPantryItem = Omit<PantryItem, "id" | "nameKey" | "addedAt" | "updatedAt">;
+
+/**
+ * Add stock. The same product in the same place and unit (same barcode, or same name + brand)
+ * is topped up rather than duplicated. Returns the ids, in order.
+ */
+export function addPantryItems(items: NewPantryItem[]): Promise<number[]> {
+  const now = Date.now();
+  return db.transaction("rw", db.pantry, async () => {
+    const ids: number[] = [];
+    for (const item of items) {
+      const nameKey = nameKeyOf(item.name, item.brand);
+      const same = await db.pantry
+        .where("nameKey")
+        .equals(nameKey)
+        .filter((p) => p.location === item.location && p.unit === item.unit)
+        .first();
+      const twin =
+        same ??
+        (item.barcode
+          ? await db.pantry.where("barcode").equals(item.barcode).filter((p) => p.location === item.location && p.unit === item.unit).first()
+          : undefined);
+      if (twin?.id !== undefined) {
+        await db.pantry.update(twin.id, {
+          quantity: Math.round((twin.quantity + item.quantity) * 100) / 100,
+          // Keep read numbers over guesses; fill gaps.
+          ...(item.per && (!twin.per || (twin.estimated && !item.estimated)) ? { per: item.per, estimated: item.estimated } : {}),
+          barcode: twin.barcode ?? item.barcode,
+          updatedAt: now,
+        });
+        ids.push(twin.id);
+      } else {
+        ids.push((await db.pantry.add({ ...item, nameKey, addedAt: now, updatedAt: now })) as number);
+      }
+    }
+    return ids;
+  });
+}
+
+export function updatePantryItem(id: number, changes: Partial<NewPantryItem>) {
+  const nameKey = changes.name !== undefined ? { nameKey: nameKeyOf(changes.name, changes.brand) } : {};
+  return db.pantry.update(id, { ...changes, ...nameKey, updatedAt: Date.now() });
+}
+
+export function deletePantryItem(id: number) {
+  return db.transaction("rw", db.pantry, db.settings, async () => {
+    await db.pantry.delete(id);
+    await untickPantry([id]);
+  });
+}
+
+export const PLAN_PANTRY_KEY = "planPantry";
+
+/** Remove ids from the "use in next plan" selection. */
+export async function untickPantry(ids: number[]) {
+  const row = await db.settings.get(PLAN_PANTRY_KEY);
+  const cur = (row?.value as number[]) ?? [];
+  const next = cur.filter((x) => !ids.includes(x));
+  if (next.length !== cur.length) await db.settings.put({ key: PLAN_PANTRY_KEY, value: next });
+}
+
+/**
+ * Take what a logged plan used out of the pantry. Fully used items are removed.
+ * Used items also leave the "use in next plan" selection. Returns the names of items used up.
+ */
+export function deductPantry(uses: { id: number; qty: number }[]): Promise<string[]> {
+  return db.transaction("rw", db.pantry, db.settings, async () => {
+    const usedUp: string[] = [];
+    for (const u of uses) {
+      const item = await db.pantry.get(u.id);
+      if (!item) continue;
+      const left = Math.round((item.quantity - u.qty) * 100) / 100;
+      if (left <= 0.001) {
+        await db.pantry.delete(u.id);
+        usedUp.push(item.name);
+      } else {
+        await db.pantry.update(u.id, { quantity: left, updatedAt: Date.now() });
+      }
+    }
+    await untickPantry(uses.map((u) => u.id));
+    return usedUp;
+  });
+}
+
 /* ---------- Water ---------- */
 
 export function logWater(date: string, ml: number) {
@@ -276,7 +374,7 @@ export function logWater(date: string, ml: number) {
 
 export interface Backup {
   app: "calorie-tracker";
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   exportedAt: string;
   entries: FoodEntry[];
   water: WaterLog[];
@@ -284,26 +382,29 @@ export interface Backup {
   foods?: Food[];
   reactions?: Reaction[];
   weights?: WeightEntry[];
+  pantry?: PantryItem[];
 }
 
 export async function exportData(): Promise<Backup> {
-  const [entries, water, settings, foods, reactions, weights] = await Promise.all([
+  const [entries, water, settings, foods, reactions, weights, pantry] = await Promise.all([
     db.entries.toArray(),
     db.water.toArray(),
     db.settings.toArray(),
     db.foods.toArray(),
     db.reactions.toArray(),
     db.weights.toArray(),
+    db.pantry.toArray(),
   ]);
   return {
     app: "calorie-tracker",
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     entries,
     water,
     foods,
     reactions,
     weights,
+    pantry,
     // Never put the passcode in a backup file.
     settings: settings.filter((s) => s.key !== "passcode"),
   };
@@ -313,8 +414,9 @@ export async function importData(backup: Backup) {
   if (backup?.app !== "calorie-tracker" || !Array.isArray(backup.entries)) {
     throw new Error("That doesn't look like a calorie tracker backup.");
   }
-  await db.transaction("rw", [db.entries, db.water, db.settings, db.foods, db.reactions, db.weights], async () => {
-    await Promise.all([db.entries.clear(), db.water.clear(), db.foods.clear(), db.reactions.clear(), db.weights.clear()]);
+  await db.transaction("rw", [db.entries, db.water, db.settings, db.foods, db.reactions, db.weights, db.pantry], async () => {
+    await Promise.all([db.entries.clear(), db.water.clear(), db.foods.clear(), db.reactions.clear(), db.weights.clear(), db.pantry.clear()]);
+    await db.pantry.bulkPut(backup.pantry ?? []);
     await db.weights.bulkPut(backup.weights ?? []);
     // Ids are kept so entries, foods and reactions stay linked.
     await db.entries.bulkPut(backup.entries);

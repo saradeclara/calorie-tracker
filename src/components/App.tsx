@@ -15,6 +15,7 @@ import { EditEntrySheet } from "./EditEntrySheet";
 import { Settings } from "./Settings";
 import { InstallHint } from "./InstallHint";
 import { RefluxView } from "./RefluxView";
+import { PantryView } from "./PantryView";
 import { TabBar } from "./TabBar";
 import { useFoodIndex } from "@/lib/useFoods";
 import { adjustmentFor, useGarminBurn, useGarminDay, useProfile } from "@/lib/garmin";
@@ -29,7 +30,7 @@ const longDay = (key: string) =>
 
 export function App() {
   const [date, setDate] = useState<string | null>(null);
-  const [view, setView] = useState<"today" | "weight" | "plan" | "coach" | "reflux" | "settings">("today");
+  const [view, setView] = useState<"today" | "weight" | "plan" | "coach" | "pantry" | "reflux" | "settings">("today");
   const [adding, setAdding] = useState<Meal | null>(null);
   const [editing, setEditing] = useState<FoodEntry | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -82,13 +83,15 @@ export function App() {
   return (
     <div className="mx-auto min-h-dvh max-w-lg">
       {view === "settings" ? (
-        <Settings onBack={() => setView("today")} notify={notify} />
+        <Settings onBack={() => setView("today")} onReflux={() => setView("reflux")} notify={notify} />
       ) : view === "reflux" ? (
-        <RefluxView foods={foods} />
+        <RefluxView foods={foods} onBack={() => setView("settings")} />
+      ) : view === "pantry" ? (
+        <PantryView notify={notify} onPlan={() => setView("plan")} />
       ) : view === "weight" ? (
         <WeightView notify={notify} />
       ) : view === "plan" ? (
-        <PlanView notify={notify} />
+        <PlanView notify={notify} onOpenPantry={() => setView("pantry")} />
       ) : view === "coach" ? (
         <CoachView notify={notify} />
       ) : (
@@ -169,7 +172,7 @@ export function App() {
         </>
       )}
 
-      {view !== "settings" && <TabBar value={view} onChange={setView} />}
+      {view !== "settings" && view !== "reflux" && <TabBar value={view} onChange={setView} />}
 
       {adding && (
         <AddFoodSheet

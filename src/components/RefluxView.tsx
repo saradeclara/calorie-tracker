@@ -6,14 +6,14 @@ import { Icon, ScreenHeader } from "./ui";
 import { SEVERITY_COLOR, SeverityChip } from "./Reflux";
 
 /** Read-only list of foods you've flagged as reflux triggers. */
-export function RefluxView({ foods }: { foods: FoodIndex }) {
+export function RefluxView({ foods, onBack }: { foods: FoodIndex; onBack: () => void }) {
   const triggers = [...foods.triggers].sort(
     (a, b) => (b.triggerSeverity ?? 1) - (a.triggerSeverity ?? 1) || a.name.localeCompare(b.name),
   );
 
   return (
     <div className="pb-28">
-      <ScreenHeader title="Reflux triggers" />
+      <ScreenHeader title="Reflux triggers" onBack={onBack} backLabel="Settings" />
 
       <div className="space-y-3 px-4">
         {triggers.length === 0 ? (

@@ -6,8 +6,9 @@ import { db } from "@/lib/db";
 import { requestPlan } from "@/lib/api";
 import { addDays, todayKey } from "@/lib/dates";
 import { calorieWindow, methodSteps, type PlanTargets } from "@/lib/plan";
-import { PLAN_KEY, dayLabel, logPlan, planTargets, planTurn, savePlan, sharedTriggers, tickedKits, type StoredPlan } from "@/lib/planner";
+import { PLAN_KEY, PLAN_PANTRY_KEY, dayLabel, logPlan, planTargets, planTurn, savePlan, sharedTriggers, tickedKits, tickedPantry, type StoredPlan } from "@/lib/planner";
 import { PlanMeals } from "./PlanMeals";
+import { PlanPantry } from "./PlanPantry";
 import { useFoodIndex } from "@/lib/useFoods";
 import { MEALS } from "@/lib/types";
 import { Bar, Button, Icon, ScreenHeader, Segmented, Spinner, cx, headerActionClass } from "./ui";
@@ -16,7 +17,7 @@ import { TriggerWarning } from "./Reflux";
 const EXAMPLE =
   "Meal plan for tomorrow. I want to use mango yoghurt, mature cheddar, fresh basa fillets and Maris Piper potatoes. High fibre and high protein.";
 
-export function PlanView({ notify }: { notify: (m: string) => void }) {
+export function PlanView({ notify, onOpenPantry }: { notify: (m: string) => void; onOpenPantry: () => void }) {
   const stored = useLiveQuery(() => db.settings.get(PLAN_KEY).then((r) => (r?.value as StoredPlan | null) ?? null), []);
   const [targets, setTargets] = useState<PlanTargets | null>(null);
   const [day, setDay] = useState<"today" | "tomorrow">("tomorrow");
@@ -27,6 +28,7 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
   const [error, setError] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const foods = useFoodIndex();
+  const pantryCount = useLiveQuery(() => db.settings.get(PLAN_PANTRY_KEY).then((r) => ((r?.value as number[]) ?? []).length), []) ?? 0;
 
   useEffect(() => {
     planTargets().then(setTargets);
@@ -41,7 +43,8 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
 
   /** Create (no stored plan) or refine (stored plan) via the API. */
   const run = async (text: string) => {
-    const q = text.trim();
+    // With pantry items ticked, no prompt is needed.
+    const q = text.trim() || (!stored && pantryCount > 0 ? "Plan the day using the pantry items I ticked." : "");
     if (!q || busy) return;
     setBusy(true);
     setSlow(false);
@@ -59,6 +62,7 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
         plan: stored?.plan ?? null,
         triggers: await sharedTriggers(),
         kits: await tickedKits(),
+        pantry: await tickedPantry(),
       });
       await savePlan({
         date,
@@ -118,7 +122,7 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
             {busy ? (
               busyNote
             ) : (
-              <Button className="w-full" disabled={!prompt.trim()} onClick={() => run(prompt)}>
+              <Button className="w-full" disabled={!prompt.trim() && pantryCount === 0} onClick={() => run(prompt)}>
                 <Icon name="sparkle" /> Create plan
               </Button>
             )}
@@ -128,6 +132,7 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
               </button>
             )}
           </section>
+          <PlanPantry onOpenPantry={onOpenPantry} />
           <PlanMeals notify={notify} />
         </div>
       </div>
@@ -208,6 +213,11 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
                               {i.brand || "Saved"}
                             </span>
                           )}
+                          {i.pantryId !== undefined && (
+                            <span className="mr-1.5 rounded-full bg-brand/15 px-2 py-0.5 align-middle text-[11px] font-semibold text-brand">
+                              Pantry
+                            </span>
+                          )}
                           {i.name}
                           {i.portion && <span className="text-muted"> · {i.portion}</span>}
                         </span>
@@ -239,8 +249,9 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
           onClick={async () => {
             if (stored.loggedAt && !window.confirm("This plan is already in your log. Add it again?")) return;
             try {
-              await logPlan(stored);
-              notify(`Plan logged to ${dayLabel(stored.date).replace(/ \(.*\)$/, "")}`);
+              const usedUp = await logPlan(stored);
+              const to = dayLabel(stored.date).replace(/ \(.*\)$/, "");
+              notify(usedUp.length ? `Plan logged to ${to} · used up: ${usedUp.join(", ")}` : `Plan logged to ${to}`);
             } catch (e) {
               notify(`Couldn't log: ${(e as Error)?.message ?? e}`);
             }
@@ -250,6 +261,7 @@ export function PlanView({ notify }: { notify: (m: string) => void }) {
           {stored.loggedAt ? "Logged · log again" : `Log whole plan to ${dayLabel(stored.date).split(" ")[0]}`}
         </Button>
 
+        <PlanPantry onOpenPantry={onOpenPantry} />
         <PlanMeals notify={notify} />
 
         {/* Refine chat */}
